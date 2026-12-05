@@ -43,7 +43,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 1. Leitura dos parâmetros
-        string filepath   = argv[1];
+        string filepath   = string("instancias/") + argv[1];
         int n             = stoi(argv[2]);
         int numScenarios  = stoi(argv[3]);
         int p             = stoi(argv[4]);

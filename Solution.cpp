@@ -2,8 +2,8 @@
  * ============================================================================
  * ARQUIVO: Solution.cpp
  * O QUE ELE É: Implementação da avaliação de soluções (Floyd-Warshall + CVaR).
- * PARA QUE SERVE: Dado um conjunto fixo de p hubs em "nodes[0..p-1]", calcula
- * o custo mínimo de roteamento em cada cenário e depois calcula o CVaR_beta.
+ * PARA QUE SERVE: Dado um conjunto de kHubs nos primeiros índices de "nodes",
+ * calcula o menor custo de roteamento em cada cenário e depois o CVaR_beta.
  * ============================================================================
  */
 
@@ -12,6 +12,7 @@
 #include <cmath>
 #include <iostream>
 #include <numeric>
+#include <stdexcept>
 
 using namespace std;
 
@@ -21,45 +22,37 @@ Solution::Solution(int n)
     iota(nodes.begin(), nodes.end(), 0);
 }
 
-// Versão simples (cria um workspace temporário na hora)
-double Solution::evaluate(const Problem& prob) {
-    EvalWorkspace ws;
-    return evaluate(prob, ws);
-}
-
-// Versão rápida (reutiliza memória de ws — ideal para usar dentro da busca local)
-double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
+// Avalia apenas os primeiros kHubs elementos de nodes[0 .. kHubs-1], sem mudar cost/evaluated
+double Solution::evaluatePartial(const Problem& prob, int kHubs, EvalWorkspace& ws) const {
     const int n = prob.n;
-    const int p = prob.p;
     const int M = prob.numScenarios;
     const double alpha = prob.alpha;
     const double beta = prob.beta;
     constexpr double INF = numeric_limits<double>::infinity();
 
-    ws.ensureSize(p, n, M);
+    if (kHubs <= 0 || kHubs > n) {
+        throw invalid_argument("kHubs invalido em evaluatePartial.");
+    }
+
+    ws.ensureSize(kHubs, n, M);
     double* d = ws.d.data();
     double* scenCosts = ws.scenarioCosts.data();
 
-    // Para cada cenário s, descobrimos o custo total usando os p hubs atuais
     for (int s = 0; s < M; ++s) {
         const double* c_s = prob.costMatrix(s);
         const double* w_s = prob.demandMatrix(s);
 
-        // --------------------------------------------------------------------
-        // ETAPA 1 (Algoritmo 1): Menor caminho de um hub k até um destino j,
-        // passando por no máximo um hub intermediário m (trecho: hub k -> hub m -> j).
-        // Quando m == k, o trecho entre hubs custa 0 (equivale a usar só 1 hub).
-        // --------------------------------------------------------------------
-        for (int k = 0; k < p; ++k) {
-            const int hk = nodes[k]; // ID real do hub k
+        // ETAPA 1 (Algoritmo 1): menor caminho de cada hub k até cada nó j via 1 hub m
+        for (int k = 0; k < kHubs; ++k) {
+            const int hk = nodes[k];
             const double* c_hk = c_s + hk * n;
             double* d_k = d + k * n;
 
             fill(d_k, d_k + n, INF);
 
-            for (int m = 0; m < p; ++m) {
-                const int hm = nodes[m]; // ID real do hub m
-                const double interHub = alpha * c_hk[hm]; // Custo com desconto entre hubs
+            for (int m = 0; m < kHubs; ++m) {
+                const int hm = nodes[m];
+                const double interHub = alpha * c_hk[hm];
                 const double* c_hm = c_s + hm * n;
 
                 for (int j = 0; j < n; ++j) {
@@ -71,10 +64,7 @@ double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
             }
         }
 
-        // --------------------------------------------------------------------
-        // ETAPA 2 (Algoritmo 1): Menor custo entre cada origem i e destino j,
-        // testando por qual primeiro hub k vale a pena entrar (i -> hub k -> ... -> j).
-        // --------------------------------------------------------------------
+        // ETAPA 2 (Algoritmo 1): menor custo entre cada par (i, j) passando por um hub k
         double totalCost = 0.0;
         for (int i = 0; i < n; ++i) {
             const double* c_i = c_s + i * n;
@@ -82,10 +72,10 @@ double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
 
             for (int j = 0; j < n; ++j) {
                 const double dem = w_i[j];
-                if (dem == 0.0) continue; // Se não há carga de i para j, pula direto
+                if (dem == 0.0) continue;
 
                 double best = INF;
-                for (int k = 0; k < p; ++k) {
+                for (int k = 0; k < kHubs; ++k) {
                     const int hk = nodes[k];
                     double val = c_i[hk] + d[k * n + j];
                     if (val < best) {
@@ -98,19 +88,14 @@ double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
         scenCosts[s] = totalCost;
     }
 
-    // ------------------------------------------------------------------------
     // ETAPA 3: Cálculo exato do CVaR_beta (Seção 3.1 do artigo)
-    // Ordenamos os custos dos M cenários do menor para o maior e calculamos
-    // a média ponderada dos piores cenários acima do corte beta.
-    // ------------------------------------------------------------------------
     sort(scenCosts, scenCosts + M);
 
-    // Subtraímos 1e-12 para evitar erro de precisão do double (ex: 0.8 * 10 = 8.000000000000002)
     int k_beta = static_cast<int>(ceil(beta * M - 1e-12));
     if (k_beta < 1) k_beta = 1;
     if (k_beta > M) k_beta = M;
 
-    const double pk = 1.0 / static_cast<double>(M); // Cenários equiprováveis (1 / M)
+    const double pk = 1.0 / static_cast<double>(M);
     const double sum_pk = static_cast<double>(k_beta) * pk;
     double tailDiff = sum_pk - beta;
     if (tailDiff < 0.0) tailDiff = 0.0;
@@ -120,7 +105,18 @@ double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
         cvarSum += pk * scenCosts[k];
     }
 
-    cost = cvarSum / (1.0 - beta);
+    return cvarSum / (1.0 - beta);
+}
+
+// Versão simples (cria workspace na hora)
+double Solution::evaluate(const Problem& prob) {
+    EvalWorkspace ws;
+    return evaluate(prob, ws);
+}
+
+// Avalia com prob.p hubs e salva oficialmente em cost e evaluated
+double Solution::evaluate(const Problem& prob, EvalWorkspace& ws) {
+    cost = evaluatePartial(prob, prob.p, ws);
     evaluated = true;
     return cost;
 }
@@ -138,7 +134,7 @@ bool Solution::isValid(int n) const {
 vector<int> Solution::getActiveHubs1Based(int p) const {
     vector<int> hubs(nodes.begin(), nodes.begin() + p);
     sort(hubs.begin(), hubs.end());
-    for (int& h : hubs) h += 1; // Converte de 0-based para 1-based
+    for (int& h : hubs) h += 1;
     return hubs;
 }
 

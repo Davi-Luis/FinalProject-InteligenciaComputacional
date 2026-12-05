@@ -3,7 +3,8 @@
  * ARQUIVO: Solution.hpp
  * O QUE ELE É: Representação de uma solução candidata e seu avaliador (CVaR).
  * PARA QUE SERVE: Guarda o vetor de nós (onde os p primeiros são hubs ativos),
- * o custo CVaR calculado, e fornece funções para trocar nós e avaliar a nota.
+ * o custo CVaR calculado, e fornece funções para trocar nós e avaliar a nota
+ * (tanto da solução completa quanto de uma escolha parcial na construção).
  * ============================================================================
  */
 
@@ -17,11 +18,11 @@
 // Espaço de trabalho temporário reutilizável.
 // Serve para não criar e destruir vetores toda hora dentro da busca local.
 struct EvalWorkspace {
-    std::vector<double> d;             // Menor custo de um hub k até qualquer nó j (tamanho p * n)
+    std::vector<double> d;             // Menor custo de um hub k até qualquer nó j (tamanho até p * n)
     std::vector<double> scenarioCosts; // Custo total de cada cenário (tamanho numScenarios)
 
-    void ensureSize(int p, int n, int numScenarios) {
-        if (static_cast<int>(d.size()) < p * n) d.resize(p * n);
+    void ensureSize(int kHubs, int n, int numScenarios) {
+        if (static_cast<int>(d.size()) < kHubs * n) d.resize(kHubs * n);
         if (static_cast<int>(scenarioCosts.size()) < numScenarios) scenarioCosts.resize(numScenarios);
     }
 };
@@ -32,13 +33,17 @@ struct Solution {
     // - nodes[p .. n-1] : são as cidades NÃO-HUBS (inativas)
     std::vector<int> nodes;
 
-    double cost = std::numeric_limits<double>::infinity(); // Nota final (CVaR_beta)
+    double cost = std::numeric_limits<double>::infinity(); // Nota oficial (CVaR_beta)
     bool evaluated = false; // Indica se "cost" está atualizado com o vetor "nodes" atual
 
     Solution() = default;
     explicit Solution(int n);
 
-    // Calcula o CVaR_beta desta solução usando o Algoritmo 1 do artigo
+    // Avalia usando apenas os primeiros kHubs elementos de nodes[0 .. kHubs-1].
+    // NÃO altera cost nem evaluated (ideal para testar candidatos na construção).
+    double evaluatePartial(const Problem& prob, int kHubs, EvalWorkspace& ws) const;
+
+    // Avalia a solução completa (prob.p hubs) e salva o resultado em cost/evaluated
     double evaluate(const Problem& prob);
     double evaluate(const Problem& prob, EvalWorkspace& ws);
 
