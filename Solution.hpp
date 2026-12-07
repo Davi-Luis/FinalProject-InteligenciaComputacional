@@ -41,11 +41,11 @@ struct Solution {
 
     // Avalia usando apenas os primeiros kHubs elementos de nodes[0 .. kHubs-1].
     // NÃO altera cost nem evaluated (ideal para testar candidatos na construção).
-    double evaluatePartial(const Problem& prob, int kHubs, EvalWorkspace& ws) const;
+    double evaluatePartial(const Problem& prob, int kHubs, EvalWorkspace& ws) const; 
 
     // Avalia a solução completa (prob.p hubs) e salva o resultado em cost/evaluated
     double evaluate(const Problem& prob);
-    double evaluate(const Problem& prob, EvalWorkspace& ws);
+    double evaluate(const Problem& prob, EvalWorkspace& ws); 
 
     // Troca dois elementos de posição no vetor nodes (ex: um hub por um não-hub)
     inline void swapPositions(int posA, int posB) {

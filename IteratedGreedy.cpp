@@ -97,6 +97,21 @@ static void computeGain(const double* c, const double* w,
     }
 }
 
+void IteratedGreedy::computeStaticG(const Problem& prob) { //para cada cidade da rede, calcula o custo de ser hub, e guarda em g(t) estática
+    const int n = prob.n, S = prob.numScenarios;
+    double sum = 0.0;
+    g.assign(prob.n, 0.0);  
+    for (int i = 0; i < n; i++){ //cidades de origem
+        for (int c = 0; c < S; c++){ //todos os cenarios
+            for (int j = 0; j < n; j++){ //todas as cidades de destino
+                sum += prob.getCost(c, i, j) * prob.getDemand(c, i, j);
+            }
+        }
+        g[i] = sum;
+        sum = 0;
+    }
+
+}
 
 void IteratedGreedy::computeAdaptiveG(
         const Problem& prob, const Solution& sol, int p_used,
@@ -219,3 +234,48 @@ Solution IteratedGreedy::run(const Problem& prob, RNG& rng,
     }
     return best;
 }
+
+void IteratedGreedy::localSearch(const Problem& prob, Solution& sol) const {
+    EvalWorkspace ws;
+    double current, cost, menor;
+    
+    if (!sol.evaluated){
+           current = sol.evaluate(prob, ws);
+    }
+
+    int bestI = -1;
+    int bestJ = -1;
+    do
+    {
+        current = sol.cost;  //current tem a nota CVaR oficial da solução atual, seja a original, seja a que a BL encontrou
+        menor = current;
+        bestI = -1;
+        bestJ = -1;
+        for (int i = 0; i < prob.p; i++){
+            for (int j = prob.p; j < prob.n; j++){
+                sol.swapPositions(i, j);
+                cost = sol.evaluate(prob, ws);
+                if (cost < menor){
+                    menor = cost;
+                    bestI = i;
+                    bestJ = j;
+                }
+                sol.swapPositions(i, j); //desfaz a troca
+
+        }
+    }
+    if(menor < current - 1e-6){
+        sol.swapPositions(bestI, bestJ);
+        sol.cost = menor;
+        sol.evaluated = true;
+
+    }
+    else{
+        sol.cost = current;
+        sol.evaluated = true;
+    }
+    } while (menor < current - 1e-6); //se não, ótimo local alcançado
+
+    
+}
+

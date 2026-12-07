@@ -24,10 +24,8 @@
 #include "RNG.hpp"
 #include "Problem.hpp"
 #include "Solution.hpp"
-
-// TODO: Incluir aqui os cabeçalhos criados pela equipe:
-// #include "Grasp.hpp"
-// #include "IteratedGreedy.hpp"
+#include "Grasp.hpp"
+#include "IteratedGreedy.hpp"
 
 using namespace std;
 
@@ -84,18 +82,27 @@ int main(int argc, char* argv[]) {
             bestSol.evaluate(prob, ws);
         }
         else if (metodo == "grasp") {
-            // TODO (Integrante do GRASP):
-            // Chamar aqui a função do GRASP passando (prob, rng, ws, parâmetros)
-            // e guardar o retorno em bestSol.
-            cout << "[TODO] Implementar e chamar GRASP aqui.\n";
-            return 0;
+            
+           //parametros: Pode passar na linha de comando se quiser (argv[9] e argv[10]),
+            // ou deixar valores padrão se não forem passados:
+            int maxIterGrasp = (argc >= 10) ? stoi(argv[9]) : 50;        // 50 rodadas
+            double alphaRcl  = (argc >= 11) ? stod(argv[10]) : 0.2;      // alpha = 0.2
+            double maxTimeSec = (argc >= 12) ? stod(argv[11]) : 0.0;     // 0.0 = sem limite de tempo
+
+            IteratedGreedy ig(prob);
+            bestSol = runGRASP(prob, rng, ig, maxIterGrasp, alphaRcl, maxTimeSec);
         }
         else if (metodo == "ig") {
-            // TODO (Integrante do IG):
-            // Chamar aqui a função do Iterated Greedy passando (prob, rng, ws, parâmetros)
-            // e guardar o retorno em bestSol.
-            cout << "[TODO] Implementar e chamar IG aqui.\n";
-            return 0;
+            IteratedGreedy ig(prob);
+            ig.computeStaticG(prob);
+
+            //gera a solução inicial com a construção adaptativa:
+            Solution initSol = ig.constructAdaptive(prob, rng, 0.2);
+            initSol.evaluate(prob, ws);
+            ig.localSearch(prob, initSol);
+
+            // Roda o ig:
+            bestSol = ig.run(prob, rng, initSol);
         }
         else {
             throw runtime_error("Metodo desconhecido: " + metodo);
