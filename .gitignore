@@ -1,2 +1,4 @@
 *.exe
-grasp.hpp
+*.csv
+*.py
+*.txt

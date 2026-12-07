@@ -1,9 +1,9 @@
 /*
  * ============================================================================
  * ARQUIVO: experimentos.cpp
- * O QUE ELE É: Executor da bateria oficial de testes.
- * PARA QUE SERVE: Roda GRASP e IG com 10 sementes (1..10) e grava tudo
- * automaticamente no arquivo 'resultados.csv' pronto para abrir no Excel.
+ * O QUE ELE É: Executor da bateria oficial de testes (6 horas).
+ * PARA QUE SERVE: Roda GRASP e IG com 10 sementes (1..10) em todas as instâncias 
+ * selecionadas e grava tudo automaticamente no arquivo 'resultados.csv'.
  * ============================================================================
  */
 
@@ -25,29 +25,23 @@ using namespace std;
 struct Instancia {
     string nome;
     string arquivo;
-    int n;
-    int cenarios;
-    int p;
-    double alpha;
-    double beta;
+    int n, cenarios, p;
+    double alpha, beta;
 };
 
 int main() {
     // ------------------------------------------------------------------------
-    // PARÂMETROS CALIBRADOS (os que venceram na calibração):
+    // PARÂMETROS CALIBRADOS
     // ------------------------------------------------------------------------
-    const double BEST_ALPHA_RCL = 0.1; //vencedor do GRASP
-    const int    BEST_D         = 3;   //vencedor do IG
+    const double BEST_ALPHA_RCL = 0.1; // Vencedor da calibração
+    const int    BEST_D         = 3;   // Vencedor da calibração
     const int    MAX_ITER_GRASP = 30;
 
-    // Lista de todas as instâncias do experimento (64 CAB + 8 TR-10)
     vector<Instancia> instâncias;
 
-    // 1. Gera as 64 instâncias do CAB
-    vector<string> cabFiles = {"CAB-Low10.txt", "CAB-High10.txt",
-                               "CAB-Low25.txt", "CAB-High25.txt",
-                               "CAB-Low50.txt", "CAB-High50.txt",
-                               "CAB-Low100.txt", "CAB-High100.txt"};
+    // 1. CAB (64 instâncias)
+    vector<string> cabFiles = {"CAB-Low10.txt", "CAB-High10.txt", "CAB-Low25.txt", "CAB-High25.txt",
+                               "CAB-Low50.txt", "CAB-High50.txt", "CAB-Low100.txt", "CAB-High100.txt"};
     vector<int> cabCen = {10, 10, 25, 25, 50, 50, 100, 100};
 
     for (size_t f = 0; f < cabFiles.size(); ++f) {
@@ -64,24 +58,26 @@ int main() {
         }
     }
 
-    // 2. Gera as 8 instâncias do TR-10
-    vector<string> trFiles = {"TR-Low10.txt", "TR-High10.txt"};
+    // 2. TR (Todas as 32 instâncias)
+    vector<string> trFiles = {"TR-Low10.txt", "TR-High10.txt", "TR-Low25.txt", "TR-High25.txt", 
+                              "TR-Low50.txt", "TR-High50.txt", "TR-Low100.txt", "TR-High100.txt"};
+    vector<int> trCen = {10, 10, 25, 25, 50, 50, 100, 100};
+
     for (size_t f = 0; f < trFiles.size(); ++f) {
         string var = (trFiles[f].find("High") != string::npos) ? "High" : "Low";
+        int m = trCen[f];
         for (int p : {6, 10}) {
             for (double b : {0.8, 0.9}) {
-                string nome = "TR-" + var + "-10-" + to_string(p) + "-0.9-" + (b == 0.8 ? "0.8" : "0.9");
-                instâncias.push_back({nome, "instancias/" + trFiles[f], 81, 10, p, 0.9, b});
+                string nome = "TR-" + var + "-" + to_string(m) + "-" + to_string(p) + "-0.9-" + (b == 0.8 ? "0.8" : "0.9");
+                instâncias.push_back({nome, "instancias/" + trFiles[f], 81, m, p, 0.9, b});
             }
         }
     }
 
-    // Abre arquivo CSV para escrita
     ofstream csv("resultados.csv");
-    csv << fixed << setprecision(4);
     csv << "Instancia;Metodo;Seed;CVaR;TempoSegundos\n";
 
-    cout << "Iniciando bateria oficial de experimentos (" << instâncias.size() << " instancias x 10 seeds)...\n";
+    cout << "Iniciando bateria oficial: " << instâncias.size() << " instancias x 10 sementes.\n";
 
     for (size_t idx = 0; idx < instâncias.size(); ++idx) {
         const auto& inst = instâncias[idx];
@@ -90,33 +86,26 @@ int main() {
         Problem prob;
         try {
             prob.loadFromFile(inst.arquivo, inst.n, inst.cenarios, inst.p, inst.alpha, inst.beta);
-        } catch (const exception& e) {
-            cerr << "Pulando " << inst.nome << " (arquivo nao encontrado: " << inst.arquivo << ")\n";
-            continue;
-        }
+        } catch (...) { cerr << "Erro ao carregar " << inst.nome << endl; continue; }
 
-        // 10 sementes (1 a 10)
         for (unsigned int s = 1; s <= 10; ++s) {
             // --- GRASP ---
             {
-                RNG rng(s);
                 IteratedGreedy ig(prob);
+                ig.d = BEST_D;
+                ig.computeStaticG(prob);
+                RNG rng(s);
                 auto t0 = chrono::steady_clock::now();
                 Solution solGrasp = runGRASP(prob, rng, ig, MAX_ITER_GRASP, BEST_ALPHA_RCL, 0.0);
                 auto t1 = chrono::steady_clock::now();
-                double t = chrono::duration<double>(t1 - t0).count();
-
-                csv << inst.nome << ";GRASP;" << s << ";" << solGrasp.cost << ";" << t << "\n";
+                csv << inst.nome << ";GRASP;" << s << ";" << solGrasp.cost << ";" 
+                    << chrono::duration<double>(t1 - t0).count() << "\n";
             }
-
-            // --- ITERATED GREEDY (IG) ---
+            // --- IG ---
             {
                 RNG rng(s);
                 IteratedGreedy ig(prob);
                 ig.d = BEST_D;
-                ig.maxTotalIter = 100;
-                ig.maxIterNoImprove = 30;
-
                 ig.computeStaticG(prob);
                 EvalWorkspace ws;
                 Solution initSol = ig.constructAdaptive(prob, rng, BEST_ALPHA_RCL);
@@ -126,18 +115,17 @@ int main() {
                 auto t0 = chrono::steady_clock::now();
                 Solution solIg = ig.run(prob, rng, initSol);
                 auto t1 = chrono::steady_clock::now();
-                double t = chrono::duration<double>(t1 - t0).count();
-
-                csv << inst.nome << ";IG;" << s << ";" << solIg.cost << ";" << t << "\n";
+                csv << inst.nome << ";IG;" << s << ";" << solIg.cost << ";" 
+                    << chrono::duration<double>(t1 - t0).count() << "\n";
             }
         }
-        csv.flush(); // Garante que salva no disco a cada instância
+        csv.flush();
     }
-
-    csv.close();
-    cout << "\n=======================================================\n";
-    cout << "EXPERIMENTOS CONCLUÍDOS. Os dados estao salvos em 'resultados.csv'.\n";
-    cout << "=======================================================\n";
-
+    cout << "Finalizado! Resultados em 'resultados.csv'." << endl;
     return 0;
 }
+
+/*Como preparar para rodar:
+Compilação: g++ -O3 -std=c++17 Problem.cpp Solution.cpp IteratedGreedy.cpp Grasp.cpp experimentos.cpp -o rodar_testes.exe
+Garantia: Verifique se o nome das pastas de instâncias está correto (instancias/CAB-Low10.txt, etc.).
+Execução: rodar_testes.exe*/

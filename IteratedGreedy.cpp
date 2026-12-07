@@ -279,4 +279,3 @@ void IteratedGreedy::localSearch(const Problem& prob, Solution& sol) const {
 
     
 }
-
