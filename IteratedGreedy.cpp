@@ -190,8 +190,9 @@ Solution IteratedGreedy::run(const Problem& prob, RNG& rng,
             escolhido = rng.randInt(base, prob.n - 1);
             
             // Garante que nennhum dos hubs excluídos estará apto a reinclusão, pois a base incrementa e sempre os coloca na zona de exclusão
-            destroyed.swapPositions(p_atual, base);
-            destroyed.swapPositions(p_atual, escolhido);
+            destroyed.swapPositions(p_atual, escolhido);   // p_atual = n2; escolhido = HA
+            destroyed.swapPositions(escolhido, base);      // escolhido = n1; base = HA
+
             base++;
             p_atual++;
         }
